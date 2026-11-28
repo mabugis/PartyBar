@@ -1,0 +1,51 @@
+import AppKit
+import QuartzCore
+
+/// A Control Strip button drawn like the system's own: a flat, square-cornered grey segment
+/// (no rounded bezel) that lightens while pressed.
+@MainActor
+final class StripSegmentButton: NSButton {
+    /// Grey of the system's Control Strip buttons, measured from a Touch Bar capture.
+    private static let normal = CGColor(srgbRed: 54 / 255, green: 54 / 255, blue: 54 / 255, alpha: 1)
+    private static let pressed = CGColor(srgbRed: 96 / 255, green: 96 / 255, blue: 96 / 255, alpha: 1)
+
+    /// How far the grey stops short of each side, leaving a divider like the system's.
+    var sideInset: CGFloat = 0 { didSet { needsLayout = true } }
+
+    private let segment = CALayer()
+
+    convenience init(target: AnyObject?, action: Selector?) {
+        self.init(frame: .zero)
+        self.target = target
+        self.action = action
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        title = ""
+        isBordered = false
+        wantsLayer = true
+        segment.backgroundColor = Self.normal
+        segment.cornerRadius = 0
+        layer?.addSublayer(segment)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        segment.frame = bounds.insetBy(dx: sideInset, dy: 0)
+        segment.zPosition = -1   // behind the parrot
+        CATransaction.commit()
+    }
+
+    override func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        segment.backgroundColor = flag ? Self.pressed : Self.normal
+        CATransaction.commit()
+    }
+}

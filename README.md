@@ -1,0 +1,124 @@
+<p align="center">
+  <img src="docs/app-icon.png" width="128" alt="Party Bar icon">
+</p>
+
+<h1 align="center">Party Bar</h1>
+
+<p align="center">Party parrots for your MacBook Pro's Touch Bar.</p>
+
+![Tapping the parrot in the Control Strip opens the party](docs/tap-to-party.gif)
+
+## What it does
+
+- **A white party parrot dances in the Control Strip.** It's styled to match the system's own buttons, so it sits seamlessly next to them.
+
+  ![The white party parrot in the Control Strip](docs/control-strip.gif)
+
+- **Tap it to party.** A parade of party parrots from [cultofthepartyparrot.com](https://cultofthepartyparrot.com) fills the whole Touch Bar:
+  - **far left, always:** the Bosnian flag parrot;
+  - **far right, always:** the original party parrot;
+  - **in between:** a random mix from 280 parrots, weighted toward the original;
+  - every parrot is trimmed to fill the bar's full height, and a wave runs down the line.
+
+  ![The full party](docs/party.gif)
+
+- **It reshuffles by itself.** Every 10 seconds by default, or tap the parade to shuffle right away. The ✕ on the right brings your normal Touch Bar back.
+- **It dances in the menu bar too.** It uses the same white party parrot, sized and spaced like the system icons.
+
+  ![The party parrot in the menu bar](docs/menu-bar.png)
+
+- **It's light on resources.** Core Animation plays every frame, so CPU use is 0% with the party closed. While the party is open, preparing each new line-up averages about 2%.
+
+A real Touch Bar screenshot of the party:
+
+![Touch Bar screenshot](docs/touchbar-party.png)
+
+## Requirements
+
+- A MacBook Pro with a Touch Bar.
+- macOS 13 or later. Tested on a 16" 2019 MacBook Pro (`MacBookPro16,1`) with macOS 26.7.
+- Apple's Command Line Tools to build it:
+
+  ```bash
+  xcode-select --install
+  ```
+
+## Install
+
+1. Get the parrots. This downloads every parrot listed on cultofthepartyparrot.com (HD where available), plus the Bosnian flag parrot. They go into `~/Library/Application Support/PartyBar/Parrots/`, and it only downloads the ones you don't have yet:
+
+   ```bash
+   ./fetch-parrots.sh
+   ```
+
+2. Build and install. This builds `build/PartyBar.app`, copies it to `~/Applications/PartyBar.app` and launches it:
+
+   ```bash
+   ./build.sh --install
+   ```
+
+The app icon is made from the original party parrot during the build, so run `fetch-parrots.sh` first. Without it, the build uses a built-in drawn parrot.
+
+## Settings
+
+Click the parrot in the menu bar:
+
+| Setting | Options |
+| --- | --- |
+| Party! / Shuffle Parrots / Calm Down | Open, reshuffle or close the party |
+| Parrots | 5, 10 or Fill the Bar |
+| Speed | Chill, Party or Turbo |
+| Original Parrot Chance | 25%, 50% or 75% of the random spots |
+| Auto Shuffle | Off, 5 s, 10 s, 30 s or 1 minute |
+| Style | Party Parrots (random mix) or the built-in drawn parrot |
+| Open My GIFs Folder… / Reload Parrots | Add your own GIFs and pick them up |
+| Open at Login | Start Party Bar when you log in |
+
+## Shortcuts
+
+You can trigger the party from Shortcuts, scripts or a launcher:
+
+```bash
+open partybar://party
+```
+
+```bash
+open partybar://shuffle
+```
+
+```bash
+open partybar://calm
+```
+
+## If nothing shows up
+
+Go to System Settings › Keyboard › Touch Bar Settings. Set **Touch Bar shows** to *App Controls* and turn **Show Control Strip** on.
+
+## How it works
+
+Party Bar uses the same private Touch Bar calls as MTMR and Pock:
+
+- `DFRElementSetControlStripPresenceForIdentifier`
+- `+[NSTouchBarItem addSystemTrayItem:]`
+- `+[NSTouchBar presentSystemModalTouchBar:placement:systemTrayItemIdentifier:]`
+
+They're looked up at runtime, so if a future macOS removes them, the menu says "Touch Bar API unavailable" instead of the app crashing. Because of those private calls, it can't go on the Mac App Store.
+
+| File | What's in it |
+| --- | --- |
+| `Sources/TouchBarPrivate.swift` | Runtime bridge to the private Touch Bar API |
+| `Sources/TouchBarController.swift` | Control Strip button, party bar, ✕, auto-shuffle |
+| `Sources/ParrotView.swift` | Rows of Core Animation parrots and the parade layout |
+| `Sources/GifParrots.swift` | Loads and trims GIFs; builds the random parade |
+| `Sources/ParrotTint.swift` | Makes the white tray parrot |
+| `Sources/MenuBarParrotView.swift` | Animated menu bar icon |
+| `Sources/StripSegmentButton.swift` | Flat Control Strip-style button |
+| `Sources/DemoRenderer.swift` | Draws the GIFs in this README |
+
+### About the GIFs in this README
+
+macOS can only capture the Touch Bar as still images, so the GIFs are drawn by `PartyBar --render-demo` with the app's own frames, layout and timing. The Control Strip GIFs use a real Touch Bar screenshot as their background. The two PNGs are real screenshots.
+
+## Credits
+
+The party parrot GIFs come from [Cult of the Party Parrot](https://cultofthepartyparrot.com) and belong to their creators. They're not included in this repository: `fetch-parrots.sh` downloads them from the site.
