@@ -32,6 +32,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                    segment: low...high, cropFrom: crop)
             return
         }
+        // --download-parrots <dir>: fetch the parrots without starting the app (for testing)
+        if let i = args.firstIndex(of: "--download-parrots"), i + 1 < args.count {
+            let folder = URL(fileURLWithPath: args[i + 1])
+            let finished = DispatchSemaphore(value: 0)
+            Task.detached {
+                do {
+                    let result = try await ParrotDownloader.download(into: folder) { done, total in print("\(done)/\(total)") }
+                    print("Added \(result.added), failed \(result.failed), of \(result.total) missing")
+                } catch {
+                    print("Download failed: \(error.localizedDescription)")
+                }
+                finished.signal()
+            }
+            finished.wait()
+            return
+        }
         // --export-white <gif> <png>: preview the white tray parrot on a Control Strip-grey background
         if let i = args.firstIndex(of: "--export-white"), i + 2 < args.count {
             if let gif = GifParrots.load(url: URL(fileURLWithPath: args[i + 1])) {
@@ -119,6 +135,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 self.touchBar.party()
+            }
+        }
+        offerFirstDownload()
+    }
+
+    // MARK: Downloading the parrots
+
+    /// Progress text while a download runs (shown in the menu), nil otherwise.
+    private var downloadStatus: String?
+
+    /// On the very first launch without any parrots (e.g. installed from the DMG), offer to
+    /// download them. Asked once; the menu item stays available afterwards.
+    private func offerFirstDownload() {
+        guard GifParrots.fileURLs().isEmpty, !defaults.bool(forKey: "offeredDownload") else { return }
+        defaults.set(true, forKey: "offeredDownload")
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "Download the party parrots?"
+            alert.informativeText = "Party Bar can download about 280 party parrot GIFs (about 8 MB) from cultofthepartyparrot.com. You can also do this later from the parrot in the menu bar."
+            alert.addButton(withTitle: "Download")
+            alert.addButton(withTitle: "Not Now")
+            if alert.runModal() == .alertFirstButtonReturn { self.downloadParrots() }
+        }
+    }
+
+    @objc private func downloadParrots() {
+        guard downloadStatus == nil else { return }
+        downloadStatus = "Downloading parrots…"
+        Task { @MainActor in
+            do {
+                let result = try await ParrotDownloader.download(into: GifParrots.folder) { done, total in
+                    Task { @MainActor in self.downloadStatus = "Downloading parrots… \(done) of \(total)" }
+                }
+                self.downloadStatus = nil
+                self.applySettings()
+                if result.failed > 0 {
+                    NSLog("PartyBar: %d of %d parrots failed to download", result.failed, result.total)
+                }
+            } catch {
+                self.downloadStatus = nil
+                NSApp.activate(ignoringOtherApps: true)
+                let alert = NSAlert()
+                alert.messageText = "Couldn't download the parrots"
+                alert.informativeText = error.localizedDescription
+                alert.runModal()
             }
         }
     }
@@ -234,6 +297,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let styleItem = NSMenuItem(title: "Style", action: nil, keyEquivalent: "")
         styleItem.submenu = styleMenu
         menu.addItem(styleItem)
+        if let status = downloadStatus {
+            let progress = NSMenuItem(title: status, action: nil, keyEquivalent: "")
+            progress.isEnabled = false
+            menu.addItem(progress)
+        } else {
+            menu.addItem(item(gifCount == 0 ? "Download Party Parrots…" : "Get New Party Parrots", #selector(downloadParrots)))
+        }
         menu.addItem(item("Open My GIFs Folder…", #selector(openGifFolder)))
         menu.addItem(item("Reload Parrots", #selector(reloadGifs)))
         menu.addItem(.separator())

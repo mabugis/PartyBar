@@ -1,9 +1,20 @@
 #!/bin/bash
-# Builds PartyBar.app.
+# Builds PartyBar.app as a universal app (Apple silicon + Intel).
 #   ./build.sh            build into ./build/PartyBar.app
 #   ./build.sh --install  also copy to ~/Applications and (re)launch it
+#   ./build.sh --dmg      also make build/PartyBar-<version>.dmg for GitHub Releases
 set -euo pipefail
 cd "$(dirname "$0")"
+
+INSTALL=false
+DMG=false
+for arg in "$@"; do
+  case "$arg" in
+    --install) INSTALL=true ;;
+    --dmg) DMG=true ;;
+    *) echo "Unknown option: $arg"; exit 1 ;;
+  esac
+done
 
 if [ ! -x /Library/Developer/CommandLineTools/usr/bin/swiftc ] && ! xcrun --find swiftc >/dev/null 2>&1; then
   echo "The Swift compiler isn't installed yet. Opening Apple's Command Line Tools installer..."
@@ -12,16 +23,19 @@ if [ ! -x /Library/Developer/CommandLineTools/usr/bin/swiftc ] && ! xcrun --find
   exit 1
 fi
 
-ARCH="$(uname -m)"
 APP="build/PartyBar.app"
 rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-echo "Compiling..."
-xcrun swiftc -O -swift-version 5 -parse-as-library \
-  -target "$ARCH-apple-macos13" \
-  -framework Cocoa -framework ServiceManagement \
-  Sources/*.swift -o "$APP/Contents/MacOS/PartyBar"
+for ARCH in arm64 x86_64; do
+  echo "Compiling for $ARCH..."
+  xcrun swiftc -O -swift-version 5 -parse-as-library \
+    -target "$ARCH-apple-macos13" \
+    -framework Cocoa -framework ServiceManagement \
+    Sources/*.swift -o "build/PartyBar-$ARCH"
+done
+lipo -create build/PartyBar-arm64 build/PartyBar-x86_64 -output "$APP/Contents/MacOS/PartyBar"
+rm build/PartyBar-arm64 build/PartyBar-x86_64
 
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
@@ -38,7 +52,20 @@ iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 codesign --force --sign - "$APP" >/dev/null
 echo "Built $APP"
 
-if [[ "${1:-}" == "--install" ]]; then
+if $DMG; then
+  VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Resources/Info.plist)
+  STAGE="build/dmg"
+  IMAGE="build/PartyBar-$VERSION.dmg"
+  rm -rf "$STAGE" "$IMAGE"
+  mkdir -p "$STAGE"
+  cp -R "$APP" "$STAGE/"
+  ln -s /Applications "$STAGE/Applications"   # drag the app onto this to install
+  hdiutil create -volname "Party Bar $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$IMAGE" >/dev/null
+  rm -rf "$STAGE"
+  echo "Made $IMAGE"
+fi
+
+if $INSTALL; then
   DEST="$HOME/Applications/PartyBar.app"
   if pgrep -x PartyBar >/dev/null; then
     pkill -x PartyBar || true

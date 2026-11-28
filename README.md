@@ -36,14 +36,25 @@ A real Touch Bar screenshot of the party:
 ## Requirements
 
 - A MacBook Pro with a Touch Bar.
-- macOS 13 or later. Tested on a 16" 2019 MacBook Pro (`MacBookPro16,1`) with macOS 26.7.
-- Apple's Command Line Tools to build it:
+- macOS 13 or later.
+- It's a universal app for Apple silicon and Intel. So far it's only been tested on Intel: a 16" 2019 MacBook Pro (`MacBookPro16,1`) with macOS 26.7.
 
-  ```bash
-  xcode-select --install
-  ```
+## Install the release
 
-## Install
+1. Download `PartyBar-1.0.dmg` from the [Releases](../../releases) page and open it.
+2. Drag **PartyBar** onto **Applications**.
+3. Open Party Bar. The app isn't notarized by Apple, so the first time macOS says it can't check it for malicious software. To open it anyway:
+   - **macOS 15 or later:** open System Settings › Privacy & Security, scroll down and click **Open Anyway** next to Party Bar, then confirm.
+   - **macOS 13–14:** right-click (or Control-click) PartyBar in Applications, choose **Open**, then click **Open**.
+4. On first launch, Party Bar offers to download the party parrots: about 280 GIFs, around 8 MB, from cultofthepartyparrot.com. You can also do this later with **Download Party Parrots…** in the menu bar.
+
+## Build from source
+
+You'll need Apple's Command Line Tools:
+
+```bash
+xcode-select --install
+```
 
 1. Get the parrots. This downloads every parrot listed on cultofthepartyparrot.com (HD where available), plus the Bosnian flag parrot. They go into `~/Library/Application Support/PartyBar/Parrots/`, and it only downloads the ones you don't have yet:
 
@@ -59,6 +70,14 @@ A real Touch Bar screenshot of the party:
 
 The app icon is made from the original party parrot during the build, so run `fetch-parrots.sh` first. Without it, the build uses a built-in drawn parrot.
 
+To make the release disk image, run:
+
+```bash
+./build.sh --dmg
+```
+
+This writes `build/PartyBar-<version>.dmg`, with the app and an Applications shortcut to drag it onto. The version comes from `Resources/Info.plist`.
+
 ## Settings
 
 Click the parrot in the menu bar:
@@ -71,6 +90,7 @@ Click the parrot in the menu bar:
 | Original Parrot Chance | 25%, 50% or 75% of the random spots |
 | Auto Shuffle | Off, 5 s, 10 s, 30 s or 1 minute |
 | Style | Party Parrots (random mix) or the built-in drawn parrot |
+| Download Party Parrots… / Get New Party Parrots | Download the parrots from cultofthepartyparrot.com, or only the ones you don't have yet |
 | Open My GIFs Folder… / Reload Parrots | Add your own GIFs and pick them up |
 | Open at Login | Start Party Bar when you log in |
 
@@ -110,6 +130,7 @@ They're looked up at runtime, so if a future macOS removes them, the menu says "
 | `Sources/TouchBarController.swift` | Control Strip button, party bar, ✕, auto-shuffle |
 | `Sources/ParrotView.swift` | Rows of Core Animation parrots and the parade layout |
 | `Sources/GifParrots.swift` | Loads and trims GIFs; builds the random parade |
+| `Sources/ParrotDownloader.swift` | Downloads the parrots from inside the app |
 | `Sources/ParrotTint.swift` | Makes the white tray parrot |
 | `Sources/MenuBarParrotView.swift` | Animated menu bar icon |
 | `Sources/StripSegmentButton.swift` | Flat Control Strip-style button |
@@ -121,4 +142,4 @@ macOS can only capture the Touch Bar as still images, so the GIFs are drawn by `
 
 ## Credits
 
-The party parrot GIFs come from [Cult of the Party Parrot](https://cultofthepartyparrot.com) and belong to their creators. They're not included in this repository: `fetch-parrots.sh` downloads them from the site.
+The party parrot GIFs come from [Cult of the Party Parrot](https://cultofthepartyparrot.com) and belong to their creators. They're not included in this repository or the release: the app (or `fetch-parrots.sh`) downloads them from the site.
