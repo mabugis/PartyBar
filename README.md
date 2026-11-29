@@ -41,7 +41,7 @@ A real Touch Bar screenshot of the party:
 
 ## Install the release
 
-1. Download `PartyBar-1.0.dmg` from the [Releases](../../releases) page and open it.
+1. Download the latest `PartyBar-<version>.dmg` from the [Releases](../../releases) page and open it.
 2. Drag **PartyBar** onto **Applications**.
 3. Open Party Bar. The app isn't notarized by Apple, so the first time macOS says it can't check it for malicious software. To open it anyway:
    - **macOS 15 or later:** open System Settings › Privacy & Security, scroll down and click **Open Anyway** next to Party Bar, then confirm.

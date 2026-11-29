@@ -203,7 +203,9 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
     private func makeParadeItem() -> NSTouchBarItem {
         let item = NSCustomTouchBarItem(identifier: .partyParade)
         let button = NSButton(title: "", target: self, action: #selector(shuffle))
-        button.isBordered = false
+        // Bordered but transparent, so the whole parade is tappable without drawing a bezel.
+        button.isBordered = true
+        button.isTransparent = true
         button.translatesAutoresizingMaskIntoConstraints = false
         paradeParrots.translatesAutoresizingMaskIntoConstraints = false
         paradeParrots.removeFromSuperview()

@@ -23,7 +23,10 @@ final class StripSegmentButton: NSButton {
     override init(frame: NSRect) {
         super.init(frame: frame)
         title = ""
-        isBordered = false
+        // Bordered but transparent: AppKit draws no bezel, yet the whole button stays tappable.
+        // (A borderless button with no title or image has nothing in it that accepts a press.)
+        isBordered = true
+        isTransparent = true
         wantsLayer = true
         segment.backgroundColor = Self.normal
         segment.cornerRadius = 0
