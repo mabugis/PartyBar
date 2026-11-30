@@ -13,6 +13,20 @@ final class StripSegmentButton: NSButton {
     var sideInset: CGFloat = 0 { didSet { needsLayout = true } }
 
     private let segment = CALayer()
+    private var content: NSView?
+    private var contentSize: NSSize = .zero
+    private var contentLift: CGFloat = 0
+
+    /// Shows `view` at `size`, centred in the button's bounds and raised by `lift` points.
+    func setContent(_ view: NSView, size: NSSize, lift: CGFloat = 0) {
+        content?.removeFromSuperview()
+        view.translatesAutoresizingMaskIntoConstraints = true
+        addSubview(view)
+        content = view
+        contentSize = size
+        contentLift = lift
+        needsLayout = true
+    }
 
     convenience init(target: AnyObject?, action: Selector?) {
         self.init(frame: .zero)
@@ -42,6 +56,10 @@ final class StripSegmentButton: NSButton {
         segment.frame = bounds.insetBy(dx: sideInset, dy: 0)
         segment.zPosition = -1   // behind the parrot
         CATransaction.commit()
+        let centredY = (bounds.height - contentSize.height) / 2
+        content?.frame = NSRect(x: ((bounds.width - contentSize.width) / 2).rounded(),
+                                y: centredY + (isFlipped ? -contentLift : contentLift),
+                                width: contentSize.width, height: contentSize.height)
     }
 
     override func highlight(_ flag: Bool) {

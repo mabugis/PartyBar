@@ -71,6 +71,17 @@ enum GifParrots {
         return Parade(first: left.flatMap(animation), middle: middle, last: classic.flatMap(animation))
     }
 
+    /// One random parrot for a middle spot: the original with probability `classicChance`,
+    /// otherwise any parrot except the two pinned ones.
+    static func randomParrot(classicChance: Double) -> ParrotAnimation? {
+        let classic = url(named: classicName)
+        if let classic, Double.random(in: 0..<1) < classicChance { return load(url: classic) }
+        let pinned: Set<String> = [classicName, leftName]
+        guard let pick = fileURLs().filter({ !pinned.contains($0.lastPathComponent) }).randomElement()
+        else { return classic.flatMap { load(url: $0) } }
+        return load(url: pick)
+    }
+
     /// Decodes every frame, trims the empty margins so the parrot fills the full bar height,
     /// and shrinks it to Touch Bar height so hundreds of parrots stay light.
     static func load(url: URL, maxHeight: Int = 60) -> ParrotAnimation? {

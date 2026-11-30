@@ -50,38 +50,111 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
         let button = StripSegmentButton(target: self, action: #selector(party))
         button.sideInset = 0.5   // makes the dividers 5 px wide, like the system's
         button.translatesAutoresizingMaskIntoConstraints = false
-        stripParrot.translatesAutoresizingMaskIntoConstraints = false
-        button.addSubview(stripParrot)
         NSLayoutConstraint.activate([
             button.widthAnchor.constraint(equalToConstant: Self.stripButtonWidth),
             button.heightAnchor.constraint(equalToConstant: 30),
-            stripParrot.centerXAnchor.constraint(equalTo: button.centerXAnchor),
-            stripParrot.centerYAnchor.constraint(equalTo: button.centerYAnchor),
-            // About the size of the system's Control Strip glyphs, centred in the button.
-            stripParrot.widthAnchor.constraint(equalToConstant: 34),
-            stripParrot.heightAnchor.constraint(equalToConstant: 20),
         ])
+        // About the size of the system's Control Strip glyphs, centred in the button and lifted
+        // so the parrot's flat base lines up with the bottoms of the system icons.
+        button.setContent(stripParrot, size: NSSize(width: 34, height: 20), lift: 1.5)
         stripItem.view = button
-
-        // Our own ✕ on the right replaces the system close box on the left.
-        TouchBarPrivate.showCloseBoxWhenFrontmost(false)
-        TouchBarPrivate.addSystemTrayItem(stripItem)
-        TouchBarPrivate.setControlStripPresence(.partyStrip, true)
 
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
             center.addObserver(self, selector: #selector(refreshPresence), name: name, object: nil)
         }
+
+        // Add the Control Strip button once the Control Strip has settled, and again whenever
+        // it restarts (it starts fresh at every login).
+        controlStripPID = Self.controlStripProcess()?.pid
+        registerWhenControlStripSettles()
+        let watcher = Timer(timeInterval: 10, target: self, selector: #selector(checkControlStripRestart),
+                            userInfo: nil, repeats: true)
+        watcher.tolerance = 2
+        RunLoop.main.add(watcher, forMode: .common)
+        controlStripWatcher = watcher
+
+        followTouchBarState()
     }
 
     func stop() {
         guard started else { return }
         isPartying = false
         restartAutoShuffle()
+        readinessTimer?.invalidate()
+        controlStripWatcher?.invalidate()
+        touchBarStateTimer?.invalidate()
         TouchBarPrivate.minimize(partyBar)
-        TouchBarPrivate.setControlStripPresence(.partyStrip, false)
-        TouchBarPrivate.removeSystemTrayItem(stripItem)
+        if registered {
+            TouchBarPrivate.setControlStripPresence(.partyStrip, false)
+            TouchBarPrivate.removeSystemTrayItem(stripItem)
+            registered = false
+        }
         started = false
+    }
+
+    // MARK: Control Strip button registration
+
+    /// How long the Control Strip must have been running before we add our button. Right after
+    /// login the Control Strip shows a button added too early but never passes it any taps.
+    static let controlStripSettleTime: TimeInterval = 15
+
+    private var registered = false
+    private var readinessTimer: Timer?
+    private var controlStripWatcher: Timer?
+    private var controlStripPID: pid_t?
+
+    private func registerWhenControlStripSettles() {
+        readinessTimer?.invalidate()
+        readinessTimer = nil
+        // Not running yet (very early in login): look again in a second.
+        let wait = Self.controlStripProcess().map { Self.controlStripSettleTime - $0.age } ?? 1
+        guard wait > 0 else {
+            registerTrayItem()
+            return
+        }
+        let timer = Timer(timeInterval: wait, target: self, selector: #selector(readinessCheck), userInfo: nil, repeats: false)
+        RunLoop.main.add(timer, forMode: .common)
+        readinessTimer = timer
+    }
+
+    @objc private func readinessCheck() {
+        registerWhenControlStripSettles()
+    }
+
+    /// Adds (or re-adds) our button to the Control Strip.
+    private func registerTrayItem() {
+        if registered {
+            TouchBarPrivate.setControlStripPresence(.partyStrip, false)
+            TouchBarPrivate.removeSystemTrayItem(stripItem)
+        }
+        // Our own ✕ on the right replaces the system close box on the left.
+        TouchBarPrivate.showCloseBoxWhenFrontmost(false)
+        TouchBarPrivate.addSystemTrayItem(stripItem)
+        TouchBarPrivate.setControlStripPresence(.partyStrip, true)
+        registered = true
+    }
+
+    /// The Control Strip restarted (new process): add the button again once it has settled.
+    @objc private func checkControlStripRestart() {
+        let pid = Self.controlStripProcess()?.pid
+        guard pid != controlStripPID else { return }
+        controlStripPID = pid
+        if pid != nil { registerWhenControlStripSettles() }
+    }
+
+    /// The Control Strip's process and how many seconds it has been running.
+    private static func controlStripProcess() -> (pid: pid_t, age: TimeInterval)? {
+        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.controlstrip").first
+        else { return nil }
+        let pid = app.processIdentifier
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { return (pid, 0) }
+        let started = info.kp_proc.p_starttime
+        let age = Date().timeIntervalSince1970 - (Double(started.tv_sec) + Double(started.tv_usec) / 1_000_000)
+        return (pid, age)
     }
 
     func apply(strip: ParrotAnimation, source: ParadeSource, count: ParrotView.Count, speed: Double) {
@@ -94,11 +167,18 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
         self.count = count
         ticket += 1
         nextParade = nil
+        replacementPool = []
         showNewParade()
+        refillReplacementPool()
     }
 
     @objc func party() {
         guard started else { return }
+        // Asked for from the menu bar before the Control Strip settled: add the button now.
+        if !registered {
+            readinessTimer?.invalidate()
+            registerTrayItem()
+        }
         showNewParade()
         paradeWidth?.constant = Self.paradeWidthValue()
         TouchBarPrivate.present(partyBar, placement: 1, tray: .partyStrip)
@@ -107,7 +187,7 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
     }
 
     @objc func calmDown() {
-        guard started else { return }
+        guard started, registered else { return }
         isPartying = false
         restartAutoShuffle()   // stops it
         TouchBarPrivate.minimize(partyBar)
@@ -131,8 +211,11 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
         autoShuffleTimer = timer
     }
 
+    /// Logs Touch Bar on/off changes (`--debug-touchbar`).
+    var debugLogging = false
+
     @objc private func refreshPresence() {
-        guard started else { return }
+        guard started, registered else { return }
         TouchBarPrivate.setControlStripPresence(.partyStrip, true)
     }
 
@@ -200,30 +283,91 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
         }
     }
 
+    /// The parade handles its own touches: a quick tap shuffles, holding a parrot drags it.
     private func makeParadeItem() -> NSTouchBarItem {
         let item = NSCustomTouchBarItem(identifier: .partyParade)
-        let button = NSButton(title: "", target: self, action: #selector(shuffle))
-        // Bordered but transparent, so the whole parade is tappable without drawing a bezel.
-        button.isBordered = true
-        button.isTransparent = true
-        button.translatesAutoresizingMaskIntoConstraints = false
-        paradeParrots.translatesAutoresizingMaskIntoConstraints = false
         paradeParrots.removeFromSuperview()
-        button.addSubview(paradeParrots)
-        let width = button.widthAnchor.constraint(equalToConstant: Self.paradeWidthValue())
+        paradeParrots.translatesAutoresizingMaskIntoConstraints = false
+        paradeParrots.enableTouches()
+        paradeParrots.dragEnabled = dragEnabled
+        paradeParrots.onTap = { [weak self] in self?.shuffle() }
+        paradeParrots.replacementParrot = { [weak self] in self?.nextReplacement() }
+        paradeParrots.onDragChanged = { [weak self] dragging in
+            if dragging {
+                self?.autoShuffleTimer?.invalidate()   // don't reshuffle under a held parrot
+            } else {
+                self?.restartAutoShuffle()
+            }
+        }
+        let width = paradeParrots.widthAnchor.constraint(equalToConstant: Self.paradeWidthValue())
         paradeWidth = width
-        NSLayoutConstraint.activate([
-            width,
-            // A borderless, title-less button has no natural height; the Touch Bar is 30 pt tall.
-            button.heightAnchor.constraint(equalToConstant: 30),
-            paradeParrots.leadingAnchor.constraint(equalTo: button.leadingAnchor),
-            paradeParrots.trailingAnchor.constraint(equalTo: button.trailingAnchor),
-            paradeParrots.topAnchor.constraint(equalTo: button.topAnchor),
-            paradeParrots.bottomAnchor.constraint(equalTo: button.bottomAnchor),
-        ])
-        item.view = button
+        NSLayoutConstraint.activate([width, paradeParrots.heightAnchor.constraint(equalToConstant: 30)])
+        item.view = paradeParrots
         item.visibilityPriority = .normal
         return item
+    }
+
+    // MARK: Turning off with the Touch Bar
+
+    /// When the Touch Bar turns itself off, the system blanks its own content and then stops
+    /// drawing, but our Core Animation parrots aren't blanked: their last frame stays lit.
+    /// macOS doesn't notify apps, so we follow the Touch Bar's own on/off state
+    /// (`DFRGetStatus`, a 0.4 µs read) ten times a second and switch the parrots off with it.
+    private var touchBarStateTimer: Timer?
+    private var isDark = false
+
+    private func followTouchBarState() {
+        let timer = Timer(timeInterval: 0.1, target: self, selector: #selector(checkTouchBarState), userInfo: nil, repeats: true)
+        timer.tolerance = 0.02
+        RunLoop.main.add(timer, forMode: .common)
+        touchBarStateTimer = timer
+    }
+
+    @objc private func checkTouchBarState() {
+        guard let dark = TouchBarPrivate.isTouchBarOff, dark != isDark else { return }
+        if debugLogging { NSLog("PBDEBUG Touch Bar %@", dark ? "OFF" : "ON") }
+        setDark(dark)
+    }
+
+    private func setDark(_ dark: Bool) {
+        isDark = dark
+        stripParrot.setDark(dark)
+        paradeParrots.setDark(dark)
+        if dark {
+            autoShuffleTimer?.invalidate()
+        } else {
+            restartAutoShuffle()
+        }
+    }
+
+    // MARK: Hold and drag
+
+    /// Holding a parrot in the party picks it up so it can be dragged along the bar.
+    var dragEnabled = true { didSet { paradeParrots.dragEnabled = dragEnabled } }
+
+    /// A few random parrots loaded ahead, so a dropped parrot is replaced instantly.
+    private var replacementPool: [ParrotAnimation] = []
+    private var refillingPool = false
+
+    private func nextReplacement() -> ParrotAnimation? {
+        guard case .random(let chance)? = source else { return nil }
+        defer { refillReplacementPool() }
+        if !replacementPool.isEmpty { return replacementPool.removeFirst() }
+        return GifParrots.randomParrot(classicChance: chance)
+    }
+
+    private func refillReplacementPool() {
+        guard case .random(let chance)? = source, !refillingPool, replacementPool.count < 3 else { return }
+        refillingPool = true
+        let wanted = 3 - replacementPool.count
+        let myTicket = ticket
+        Task.detached(priority: .utility) {
+            let fresh = (0..<wanted).compactMap { _ in GifParrots.randomParrot(classicChance: chance) }
+            await MainActor.run {
+                self.refillingPool = false
+                if myTicket == self.ticket { self.replacementPool += fresh }
+            }
+        }
     }
 
     /// Grey circle with a black cross, like the system close button (also used by the demo renderer).

@@ -114,6 +114,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { defaults.set(newValue, forKey: "classicChance") }
     }
 
+    /// Hold a parrot in the party to pick it up and drag it.
+    private var dragParrots: Bool {
+        get { defaults.object(forKey: "dragParrots") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "dragParrots") }
+    }
+
     // MARK: Lifecycle
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -126,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         GifParrots.ensureFolder()
         setUpStatusItem()
         touchBar.start()
+        touchBar.debugLogging = CommandLine.arguments.contains("--debug-touchbar")
         applySettings()
 
         if !TouchBarPrivate.isAvailable {
@@ -202,6 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                        count: parrotCount == 0 ? .fill : .fixed(parrotCount),
                        speed: speed)
         touchBar.autoShuffleInterval = autoShuffle
+        touchBar.dragEnabled = dragParrots
         animateMenuBarIcon(with: tray)
     }
 
@@ -284,6 +292,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(choices("Auto Shuffle", [("Off", 0.0), ("Every 5 Seconds", 5.0), ("Every 10 Seconds", 10.0),
                                               ("Every 30 Seconds", 30.0), ("Every Minute", 60.0)],
                              current: autoShuffle, action: #selector(chooseAutoShuffle(_:))))
+        let drag = item("Hold & Drag Parrots", #selector(toggleDrag))
+        drag.state = dragParrots ? .on : .off
+        menu.addItem(drag)
 
         let gifCount = GifParrots.fileURLs().count
         let gifTitle = gifCount == 0 ? "Party Parrots (folder is empty)" : "Party Parrots (random mix of \(gifCount))"
@@ -337,6 +348,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func startParty() { touchBar.party() }
     @objc private func stopParty() { touchBar.calmDown() }
     @objc private func shuffleParty() { touchBar.shuffle() }
+
+    @objc private func toggleDrag() {
+        dragParrots.toggle()
+        touchBar.dragEnabled = dragParrots
+    }
 
     @objc private func chooseAutoShuffle(_ sender: NSMenuItem) {
         guard let value = sender.representedObject as? Double else { return }

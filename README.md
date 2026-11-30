@@ -23,6 +23,8 @@
   ![The full party](docs/party.gif)
 
 - **It reshuffles by itself.** Every 10 seconds by default, or tap the parade to shuffle right away. The ✕ on the right brings your normal Touch Bar back.
+- **Hold and drag a parrot.** Hold a parrot in the party for about a third of a second to pick it up, then drag it along the bar. When you let go it springs back as a new random parrot. The Bosnian and original parrots spring back as themselves.
+- **It turns off with the Touch Bar.** When the Touch Bar switches itself off, the parrots switch off too, and they dance again when it comes back.
 - **It dances in the menu bar too.** It uses the same white party parrot, sized and spaced like the system icons.
 
   ![The party parrot in the menu bar](docs/menu-bar.png)
@@ -89,6 +91,7 @@ Click the parrot in the menu bar:
 | Speed | Chill, Party or Turbo |
 | Original Parrot Chance | 25%, 50% or 75% of the random spots |
 | Auto Shuffle | Off, 5 s, 10 s, 30 s or 1 minute |
+| Hold & Drag Parrots | Pick up and drag parrots in the party (on by default) |
 | Style | Party Parrots (random mix) or the built-in drawn parrot |
 | Download Party Parrots… / Get New Party Parrots | Download the parrots from cultofthepartyparrot.com, or only the ones you don't have yet |
 | Open My GIFs Folder… / Reload Parrots | Add your own GIFs and pick them up |
@@ -123,6 +126,12 @@ Party Bar uses the same private Touch Bar calls as MTMR and Pock:
 - `+[NSTouchBar presentSystemModalTouchBar:placement:systemTrayItemIdentifier:]`
 
 They're looked up at runtime, so if a future macOS removes them, the menu says "Touch Bar API unavailable" instead of the app crashing. Because of those private calls, it can't go on the Mac App Store.
+
+A few Touch Bar quirks it works around:
+
+- **Turning off.** When the Touch Bar switches itself off, macOS blanks its own content and stops drawing, but it doesn't blank custom Core Animation content or tell apps. Party Bar reads the Touch Bar's on/off state (`DFRGetStatus()`, a 0.4 µs call) ten times a second, and switches its parrots off the moment the bar goes off.
+- **Login.** A Control Strip button added while the Control Strip is still starting shows up but never gets taps. Party Bar waits until the Control Strip has run for 15 seconds, and re-adds its button if the Control Strip restarts.
+- **Tappable buttons.** A borderless button with no title or image has nothing in it that accepts a press, so the Control Strip button is bordered but transparent. The parade handles its own touches: a tap shuffles, and holding a parrot drags it.
 
 | File | What's in it |
 | --- | --- |

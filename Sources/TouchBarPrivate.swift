@@ -110,6 +110,15 @@ enum TouchBarPrivate {
         if case let (fn, sel)? = dismissFn { fn(NSTouchBar.self, sel, bar) }
     }
 
+    private typealias StatusFn = @convention(c) () -> Int
+    private static let getStatusFn = symbol("DFRGetStatus", as: StatusFn.self)
+
+    /// Whether the Touch Bar has turned itself off (idle). `DFRGetStatus()` is 1 while lit and
+    /// has bit 0x4 set once it's off. Nil if this macOS doesn't provide it.
+    static var isTouchBarOff: Bool? {
+        getStatusFn.map { $0() & 0x4 != 0 }
+    }
+
     /// Size of the physical Touch Bar, if the system reports it.
     static var screenSize: CGSize? {
         guard let getMainFn, let getSizeFn, let main = getMainFn() else { return nil }
